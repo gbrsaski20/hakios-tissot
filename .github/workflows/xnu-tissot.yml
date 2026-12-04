@@ -291,10 +291,46 @@ jobs:
           echo "  ${FOUND_LIST:-<tidak ditemukan>}"
           echo "::notice::probe availability.pl | host_sdk=${HOST_SDK:-<kosong>} | ditemukan: ${FOUND_LIST:-<tidak ada di mana pun>}"
 
-      - name: Siapkan source + patch
+      - name: Pasang source + patch
         run: |
           chmod +x xnu/apply-8020.sh xnu-build-arm64.sh
           ./xnu/apply-8020.sh
+
+      # availability.pl adalah bagian dari paket Apple "AvailabilityVersions".
+      # Xcode 26 (yang dipakai runner ini) tidak lagi mengirimnya sama sekali,
+      # jadi bsd/sys/make_symbol_aliasing.sh jatuh ke daftar versi bawaan
+      # (patch 0004) — itu sebabnya CI hanya memberi warning, bukan gagal.
+      # Kalau file aslinya ada, patch 0004 otomatis memakainya dan alias
+      # versinya jadi benar. Tag harus yang era iOS 15: AvailabilityVersions-121
+      # (tag "-120" tidak pernah ada; yang ada -118, -121, -135, -141, ...).
+      - name: Pasang availability.pl (AvailabilityVersions) ke kedua SDK
+        run: |
+          set -euo pipefail
+          AV_TAG="AvailabilityVersions-121"
+          AV_URL="https://raw.githubusercontent.com/apple-oss-distributions/AvailabilityVersions/${AV_TAG}/availability.pl"
+          MACOS_SDK="$(xcrun --sdk macosx --show-sdk-path)"
+          IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          TMPD="$(mktemp -d)"
+          if curl -fsSL "$AV_URL" -o "$TMPD/availability.pl"; then
+            head -3 "$TMPD/availability.pl" || true
+            for SDK in "$MACOS_SDK" "$IOS_SDK"; do
+              sudo mkdir -p "$SDK/usr/local/libexec"
+              sudo install -m 0755 "$TMPD/availability.pl" \
+                "$SDK/usr/local/libexec/availability.pl"
+              echo "  terpasang: $SDK/usr/local/libexec/availability.pl"
+            done
+            echo "  uji eksekusi:"; perl "$TMPD/availability.pl" 2>&1 | head -3 || true
+            echo "::notice::availability.pl dari $AV_TAG terpasang di kedua SDK — make_symbol_aliasing.sh akan memakainya"
+          else
+            echo "::warning::$AV_URL gagal diunduh — patch 0004 tetap memakai daftar versi bawaan (bukan blocker)"
+          fi
+          for SDK in "$MACOS_SDK" "$IOS_SDK"; do
+            if [ -x "$SDK/usr/local/libexec/availability.pl" ]; then
+              echo "  AKTIF: $SDK/usr/local/libexec/availability.pl"
+            else
+              echo "  tidak ada: $SDK/usr/local/libexec/availability.pl"
+            fi
+          done
 
       # XNU 8020 links libfirehose_kernel, which ships only in Apple's
       # matching libdispatch source. The iPhoneOS SDK does not provide it, so
