@@ -717,6 +717,15 @@ jobs:
           echo "--- objek dari osfmk/arm64 ---"
           find "$OBJROOT" -ipath '*/osfmk/arm64/*' -iname '*.o' 2>/dev/null | head -8 || true
           echo "::notice::asm: src_s=$n_src_s compiled_s=${n_log_s:-0} obj_arm64=$(find "$OBJROOT" -ipath '*/osfmk/arm64/*' -iname '*.o' 2>/dev/null | wc -l | tr -d ' ')"
+          echo "--- per-file hit di build.log ---"
+          for f in pmap.c cpu.c start.s locore.s cswitch.s machine_routines_asm.s; do
+            printf '  %-24s %s\n' "$f" "$(grep -c -- "$f" build.log 2>/dev/null || echo 0)"
+          done
+          echo "--- objek di \$OBJROOT/osfmk (flat?) ---"
+          ls "$OBJROOT/osfmk" 2>/dev/null | head -5 || echo "  tidak ada dir itu"
+          echo "  jumlah .o di bawah osfmk: $(find "$OBJROOT/osfmk" -iname '*.o' 2>/dev/null | wc -l | tr -d ' ')"
+          echo "::notice::osfmk objs=$(find "$OBJROOT/osfmk" -iname '*.o' 2>/dev/null | wc -l | tr -d ' ') pmap=$(grep -c pmap.c build.log 2>/dev/null || echo 0) locore=$(grep -c locore.s build.log 2>/dev/null || echo 0)"
+
 
 
 
