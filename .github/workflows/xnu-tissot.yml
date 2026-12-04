@@ -337,95 +337,128 @@ jobs:
           fi
           echo "    src: $DISPATCH_SRC"
 
-          echo ">>> [3/5] build libfirehose_kernel (SDK macOS, kernel config)"
+          # ----------------------------------------------------------------
+          # Build the archive twice in the worst case:
+          #   A. -sdk iphoneos + HEADER_SEARCH_PATHS diarahkan ke
+          #      Kernel.framework milik SDK macOS. Objek langsung berplatform
+          #      iOS, tanpa trik biner. Ini yang diharapkan berhasil.
+          #   B. fallback: -sdk macosx lalu tulis ulang LC_BUILD_VERSION tiap
+          #      objek dengan vtool (platform IOS).
+          # ----------------------------------------------------------------
+          KF_PRIV="$MACOS_SDK/System/Library/Frameworks/Kernel.framework/PrivateHeaders"
+          KF_PUB="$MACOS_SDK/System/Library/Frameworks/Kernel.framework/Headers"
+          HS="$DISPATCH_SRC $KF_PRIV $KF_PUB $IOS_SDK/usr/local/include/os $IOS_SDK/usr/local/include/firehose"
+
+          build_firehose() {  # $1 = sdk, $2 = log, sisa = extra args
+            local sdk="$1"; local log="$2"; shift 2
+            xcodebuild -project "$DISPATCH_SRC/libdispatch.xcodeproj" \
+              -target libfirehose_kernel -configuration Release \
+              -sdk "$sdk" ARCHS=arm64 VALID_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO \
+              CONFIGURATION_BUILD_DIR="$DEPS/products" \
+              SYMROOT="$DEPS/sym" OBJROOT="$DEPS/obj" \
+              DSTROOT="$DEPS/firehose-dst" "$@" install > "$log" 2>&1
+          }
+
+          find_lib() {
+            local c
+            for c in "$DEPS/firehose-dst/usr/local/lib/kernel/libfirehose_kernel.a" \
+                     "$DEPS/firehose-dst/usr/local/lib/kernel/liblibfirehose_kernel.a" \
+                     "$DEPS/products/libfirehose_kernel.a" \
+                     "$DEPS/products/liblibfirehose_kernel.a" \
+                     "$DEPS/sym/Release/libfirehose_kernel.a" \
+                     "$DEPS/sym/Release/liblibfirehose_kernel.a"; do
+              if [ -f "$c" ]; then echo "$c"; return 0; fi
+            done
+            find "$DEPS" "$HOME/Library/Developer/Xcode/DerivedData" \
+                 -name 'lib*firehose_kernel.a' 2>/dev/null | head -1
+          }
+
+          # platform dari satu anggota arsip: cetak "IOS"/"MACOS"/"?"
+          lib_platform() {
+            local lib="$1" tmp="$DEPS/_plat" p
+            rm -rf "$tmp"; mkdir -p "$tmp"
+            ( cd "$tmp" && ar -x "$lib" >/dev/null 2>&1 )
+            local first; first="$(ls "$tmp"/*.o 2>/dev/null | head -1)"
+            if [ -z "$first" ]; then echo "?"; return; fi
+            p="$(vtool -show-build "$first" 2>/dev/null | grep -i 'platform' | head -1 | tr -s ' ')"
+            case "$p" in
+              *IOS*) echo "IOS" ;;
+              *MACOS*|*macOS*) echo "MACOS" ;;
+              *) echo "?${p:-}" ;;
+            esac
+          }
+
+          echo ">>> [3/5] build libfirehose_kernel (percobaan A: SDK iPhoneOS + header Kernel macOS)"
           set +e
-          # `install` (bukan `build`) + DSTROOT memberi path hasil yang
-          # deterministik: libfirehose_kernel.xcconfig menetapkan
-          # INSTALL_PATH = /usr/local/lib/kernel/.
-          xcodebuild -project "$DISPATCH_SRC/libdispatch.xcodeproj" \
-            -target libfirehose_kernel -configuration Release \
-            -sdk macosx ARCHS=arm64 VALID_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO \
-            CONFIGURATION_BUILD_DIR="$DEPS/products" \
-            SYMROOT="$DEPS/sym" OBJROOT="$DEPS/obj" \
-            DSTROOT="$DEPS/firehose-dst" install \
-            > "$DEPS/firehose-build.log" 2>&1
+          build_firehose iphoneos "$DEPS/firehose-build-a.log" HEADER_SEARCH_PATHS="$HS"
           rc=$?
           set -e
-          tail -25 "$DEPS/firehose-build.log" || true
-          if [ "$rc" != "0" ]; then
-            echo "::error::xcodebuild libfirehose_kernel gagal (exit $rc) — 8 error terakhir:"
-            grep -E "error:|fatal error:|BUILD FAILED" "$DEPS/firehose-build.log" | head -8 | while IFS= read -r l; do
-              echo "::error::$(printf '%s' "$l" | cut -c1-240)"
-            done
-            exit 1
+          LIB=""; plat="?"
+          if [ "$rc" = "0" ]; then
+            LIB="$(find_lib)"; [ -n "$LIB" ] && plat="$(lib_platform "$LIB")"
           fi
+          echo "    A: rc=$rc lib=${LIB:-<tidak ada>} platform=$plat"
 
-          CANDIDATES="$DEPS/firehose-dst/usr/local/lib/kernel/libfirehose_kernel.a"
-          echo "    cek path install: $CANDIDATES"
-          ls -l "$DEPS/firehose-dst/usr/local/lib/kernel/" 2>/dev/null || echo "    (dir install belum ada)"
-          echo "    cek products dir:"
-          ls -l "$DEPS/products" 2>/dev/null | head -10 || true
-          LIB=""
-          # PRODUCT_NAME = $(TARGET_NAME) = "libfirehose_kernel", dan Xcode
-          # menambahkan prefix "lib" lagi -> nama file jadi
-          # liblibfirehose_kernel.a. Terima keduanya.
-          for c in "$CANDIDATES" \
-                   "$DEPS/firehose-dst/usr/local/lib/kernel/liblibfirehose_kernel.a" \
-                   "$DEPS/products/libfirehose_kernel.a" \
-                   "$DEPS/products/liblibfirehose_kernel.a" \
-                   "$DEPS/sym/Release/libfirehose_kernel.a" \
-                   "$DEPS/sym/Release/liblibfirehose_kernel.a"; do
-            if [ -f "$c" ]; then LIB="$c"; break; fi
-          done
-          if [ -z "$LIB" ]; then
-            LIB="$(find "$DEPS" "$HOME/Library/Developer/Xcode/DerivedData" \
-                   -name 'lib*firehose_kernel.a' 2>/dev/null | head -1)"
-          fi
-          if [ -z "$LIB" ]; then
-            echo "::error::arsip libfirehose_kernel.a tidak ditemukan setelah build"
-            echo "::error::isi \$DEPS/*.a: $(find "$DEPS" -name '*.a' -print 2>/dev/null | head -5 | tr '\n' ' ')"
-            echo "::error::5 baris akhir build:"
-            tail -5 "$DEPS/firehose-build.log" 2>/dev/null | while IFS= read -r l; do
-              echo "::error::$(printf '%s' "$l" | cut -c1-240)"
-            done
-            exit 1
-          fi
-          echo "    arsip: $LIB"
-
-
-          echo ">>> [4/5] re-platform objek macOS -> iOS (vtool)"
-          mkdir -p "$DEPS/replat"
-          ( cd "$DEPS/replat" && ar -x "$LIB" )
-          cd "$DEPS/replat"
-          n_ok=0; n_fail=0
-          for o in *.o; do
-            if vtool -set-build-version ios 15.0 18.0 -replace -output "$o.tmp" "$o" >/dev/null 2>&1; then
-              mv "$o.tmp" "$o"; n_ok=$((n_ok+1))
-            elif vtool -set-build-version ios 15.0 18.0 -output "$o.tmp" "$o" >/dev/null 2>&1; then
-              mv "$o.tmp" "$o"; n_ok=$((n_ok+1))
-            else
-              n_fail=$((n_fail+1))
+          if [ "$rc" != "0" ] || [ "$plat" != "IOS" ]; then
+            echo "    A tidak menghasilkan arsip iOS -> percobaan B (SDK macOS + vtool)"
+            tail -10 "$DEPS/firehose-build-a.log" 2>/dev/null | sed 's/^/      A| /' || true
+            set +e
+            build_firehose macosx "$DEPS/firehose-build.log"
+            rc=$?
+            set -e
+            if [ "$rc" != "0" ]; then
+              echo "::error::xcodebuild libfirehose_kernel gagal di kedua jalur (A+B), exit $rc"
+              grep -E "error:|fatal error:|BUILD FAILED" "$DEPS/firehose-build.log" | head -8 | while IFS= read -r l; do
+                echo "::error::$(printf '%s' "$l" | cut -c1-240)"
+              done
+              exit 1
             fi
-          done
-          echo "    re-platform ok=$n_ok gagal=$n_fail"
-          sample="$(ls *.o | head -1)"
-          vtool -show-build "$sample" | head -8 || true
-          if ! vtool -show-build "$sample" | grep -qi "platform IOS"; then
-            echo "::warning::vtool tidak melaporkan platform IOS untuk $sample — cek keluaran di atas"
+            LIB="$(find_lib)"
+            if [ -z "$LIB" ]; then
+              echo "::error::arsip lib*firehose_kernel.a tidak ditemukan setelah build macOS"
+              echo "::error::isi: $(find "$DEPS" -name '*.a' 2>/dev/null | head -5 | tr '\n' ' ')"
+              exit 1
+            fi
+            echo "    B: arsip macOS $LIB"
+            mkdir -p "$DEPS/replat"
+            ( cd "$DEPS/replat" && ar -x "$LIB" )
+            ( cd "$DEPS/replat"
+              n_ok=0; n_fail=0
+              for o in *.o; do
+                if vtool -set-build-version ios 15.0 18.0 -replace "$o" -output "$o.new" >/dev/null 2>&1 \
+                   || vtool -set-build-version ios 15.0 18.0 -replace -output "$o.new" "$o" >/dev/null 2>&1; then
+                  if vtool -show-build "$o.new" 2>/dev/null | grep -qi 'platform IOS'; then
+                    mv "$o.new" "$o"; n_ok=$((n_ok+1)); continue
+                  fi
+                fi
+                rm -f "$o.new"; n_fail=$((n_fail+1))
+              done
+              echo "    re-platform ok=$n_ok gagal=$n_fail"
+              libtool -static -o "$DEPS/libfirehose_kernel.a" ./*.o
+            )
+            LIB="$DEPS/libfirehose_kernel.a"
+            plat="$(lib_platform "$LIB")"
+            echo "    B: hasil platform=$plat"
           fi
-          libtool -static -o "$DEPS/libfirehose_kernel.a" ./*.o
-          echo "    arsip iOS: $(ls -l "$DEPS/libfirehose_kernel.a" | awk '{print $5}') byte"
-          cd "$GITHUB_WORKSPACE"
+
+          if [ "$plat" != "IOS" ]; then
+            echo "::error::arsip firehose masih berplatform '$plat' (butuh IOS) — link kernel akan ditolak ld"
+            exit 1
+          fi
+          echo "    ok: arsip berplatform IOS ($LIB)"
+
+          echo ">>> [4/5] normalisasi nama arsip"
+          cp -f "$LIB" "$DEPS/libfirehose_kernel.a"
+          echo "    final: $(ls -l "$DEPS/libfirehose_kernel.a" | awk '{print $5}') byte"
 
           echo ">>> [5/5] stage ke SDK"
           sudo mkdir -p "$IOS_SDK/usr/local/lib/kernel"
           sudo install -m 0644 "$DEPS/libfirehose_kernel.a" \
             "$IOS_SDK/usr/local/lib/kernel/libfirehose_kernel.a"
-          sudo mkdir -p "$IOS_SDK/usr/local/include"
-          sudo ditto xnu-src-8020/libkern/os "$IOS_SDK/usr/local/include/os" || true
           ls -l "$IOS_SDK/usr/local/lib/kernel/libfirehose_kernel.a"
-          echo "::notice::libfirehose_kernel.a siap ditautkan (platform iOS, arm64)"
+          echo "::notice::libfirehose_kernel.a siap ditautkan (platform IOS, arm64)"
+
 
       # Build dibuat tidak menggagalkan job di sini, supaya langkah ringkasan
       # dan upload artefak di bawah tetap jalan. Status akhirnya ditentukan
