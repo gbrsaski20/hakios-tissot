@@ -348,7 +348,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO \
             CONFIGURATION_BUILD_DIR="$DEPS/products" \
             SYMROOT="$DEPS/sym" OBJROOT="$DEPS/obj" \
-            -derivedDataPath "$DEPS/dd" \
             DSTROOT="$DEPS/firehose-dst" install \
             > "$DEPS/firehose-build.log" 2>&1
           rc=$?
