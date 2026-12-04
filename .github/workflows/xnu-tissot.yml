@@ -646,6 +646,27 @@ jobs:
           grep -n -E "incompatible platforms|building for macOS" build.log 2>/dev/null | head -3 || true
           echo "::notice::objplat${OBJPLAT}"
 
+          # --- apakah osfmk/arm64/start.s benar-benar ikut dikompilasi? ---
+          # Link kernel gagal dengan "entry point (__start) undefined", dan
+          # _start di osfmk/arm64/start.s tidak dibungkus #if apa pun — jadi
+          # kandidat penyebabnya: file itu tidak masuk daftar build TISSOT.
+          # Laporan di bawah membedakan "tidak dikompilasi" vs
+          # "dikompilasi tapi simbolnya hilang".
+          ARM64OBJ="$OBJROOT/osfmk/arm64"
+          n_obj="$(find "$ARM64OBJ" -name '*.o' 2>/dev/null | wc -l | tr -d ' ')"
+          START_O="$(find xnu-src-8020/BUILD -path '*arm64*' -name 'start.o' 2>/dev/null | head -1)"
+          LOG_START="$(grep -c -E '(^| )start\.s' build.log 2>/dev/null || true)"
+          SYM="$(find "$ARM64OBJ" -name '*.o' 2>/dev/null | head -20 \
+                 | xargs -n1 nm -a 2>/dev/null | grep -w '__start' | head -2 | tr '\n' ' ')"
+          echo "arm64 obj count : $n_obj"
+          echo "start.o         : ${START_O:-<tidak ada>}"
+          echo "log hit start.s : ${LOG_START:-0}"
+          echo "simbol __start   : ${SYM:-<tidak ada di 20 objek pertama>}"
+          echo "--- isi ${ARM64OBJ} (20 pertama) ---"
+          ls "$ARM64OBJ" 2>/dev/null | head -20 || true
+          echo "::notice::start.o=${START_O:-missing} log_start.s=${LOG_START:-0} arm64_objs=$n_obj __start=${SYM:-none}"
+
+
       - name: Ringkasan job
         if: always()
         run: |
