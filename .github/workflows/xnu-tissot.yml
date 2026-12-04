@@ -339,29 +339,55 @@ jobs:
 
           echo ">>> [3/5] build libfirehose_kernel (SDK macOS, kernel config)"
           set +e
+          # `install` (bukan `build`) + DSTROOT memberi path hasil yang
+          # deterministik: libfirehose_kernel.xcconfig menetapkan
+          # INSTALL_PATH = /usr/local/lib/kernel/.
           xcodebuild -project "$DISPATCH_SRC/libdispatch.xcodeproj" \
             -target libfirehose_kernel -configuration Release \
             -sdk macosx ARCHS=arm64 VALID_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO \
-            SYMROOT="$DEPS/sym" OBJROOT="$DEPS/obj" build \
+            CONFIGURATION_BUILD_DIR="$DEPS/products" \
+            SYMROOT="$DEPS/sym" OBJROOT="$DEPS/obj" \
+            -derivedDataPath "$DEPS/dd" \
+            DSTROOT="$DEPS/firehose-dst" install \
             > "$DEPS/firehose-build.log" 2>&1
           rc=$?
           set -e
           tail -25 "$DEPS/firehose-build.log" || true
           if [ "$rc" != "0" ]; then
-            echo "::error::xcodebuild libfirehose_kernel gagal (exit $rc) — 12 baris terakhir:"
-            grep -E "error:|fatal error:" "$DEPS/firehose-build.log" | head -8 | while IFS= read -r l; do
+            echo "::error::xcodebuild libfirehose_kernel gagal (exit $rc) — 8 error terakhir:"
+            grep -E "error:|fatal error:|BUILD FAILED" "$DEPS/firehose-build.log" | head -8 | while IFS= read -r l; do
               echo "::error::$(printf '%s' "$l" | cut -c1-240)"
             done
             exit 1
           fi
-          LIB="$(find "$DEPS" -name 'libfirehose_kernel.a' | head -1)"
+
+          CANDIDATES="$DEPS/firehose-dst/usr/local/lib/kernel/libfirehose_kernel.a"
+          echo "    cek path install: $CANDIDATES"
+          ls -l "$DEPS/firehose-dst/usr/local/lib/kernel/" 2>/dev/null || echo "    (dir install belum ada)"
+          echo "    cek products dir:"
+          ls -l "$DEPS/products" 2>/dev/null | head -10 || true
+          LIB=""
+          for c in "$CANDIDATES" \
+                   "$DEPS/products/libfirehose_kernel.a" \
+                   "$DEPS/sym/Release/libfirehose_kernel.a"; do
+            if [ -f "$c" ]; then LIB="$c"; break; fi
+          done
+          if [ -z "$LIB" ]; then
+            LIB="$(find "$DEPS" "$HOME/Library/Developer/Xcode/DerivedData" \
+                   -name 'libfirehose_kernel.a' 2>/dev/null | head -1)"
+          fi
           if [ -z "$LIB" ]; then
             echo "::error::arsip libfirehose_kernel.a tidak ditemukan setelah build"
-            find "$DEPS" -name '*.a' -print | head -20
+            echo "::error::isi \$DEPS/*.a: $(find "$DEPS" -name '*.a' -print 2>/dev/null | head -5 | tr '\n' ' ')"
+            echo "::error::5 baris akhir build:"
+            tail -5 "$DEPS/firehose-build.log" 2>/dev/null | while IFS= read -r l; do
+              echo "::error::$(printf '%s' "$l" | cut -c1-240)"
+            done
             exit 1
           fi
           echo "    arsip: $LIB"
+
 
           echo ">>> [4/5] re-platform objek macOS -> iOS (vtool)"
           mkdir -p "$DEPS/replat"
