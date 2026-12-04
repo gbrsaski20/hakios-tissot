@@ -403,6 +403,10 @@ jobs:
           if [ "$rc" != "0" ] || [ "$plat" != "IOS" ]; then
             echo "    A tidak menghasilkan arsip iOS -> percobaan B (SDK macOS + vtool)"
             tail -10 "$DEPS/firehose-build-a.log" 2>/dev/null | sed 's/^/      A| /' || true
+            grep -E "error:|fatal error:|BUILD FAILED" "$DEPS/firehose-build-a.log" 2>/dev/null \
+              | head -3 | while IFS= read -r l; do
+                  echo "::notice::A gagal: $(printf '%s' "$l" | cut -c1-200)"
+                done
             set +e
             build_firehose macosx "$DEPS/firehose-build.log"
             rc=$?
@@ -423,18 +427,14 @@ jobs:
             echo "    B: arsip macOS $LIB"
             mkdir -p "$DEPS/replat"
             ( cd "$DEPS/replat" && ar -x "$LIB" )
+            # vtool tidak reliable antar versi Xcode (pada runner Xcode 16.4
+            # `-set-build-version` tidak menghasilkan apa pun secara senyap),
+            # jadi tulis ulang load command LC_BUILD_VERSION sendiri.
+            python3 tools/replatform_macho.py --platform ios "$DEPS"/replat/*.o \
+              || echo "::warning::replatform_macho.py melaporkan file yang gagal"
+            python3 tools/replatform_macho.py --platform ios --check "$DEPS"/replat/*.o \
+              || echo "::warning::masih ada objek non-iOS setelah replatform"
             ( cd "$DEPS/replat"
-              n_ok=0; n_fail=0
-              for o in *.o; do
-                if vtool -set-build-version ios 15.0 18.0 -replace "$o" -output "$o.new" >/dev/null 2>&1 \
-                   || vtool -set-build-version ios 15.0 18.0 -replace -output "$o.new" "$o" >/dev/null 2>&1; then
-                  if vtool -show-build "$o.new" 2>/dev/null | grep -qi 'platform IOS'; then
-                    mv "$o.new" "$o"; n_ok=$((n_ok+1)); continue
-                  fi
-                fi
-                rm -f "$o.new"; n_fail=$((n_fail+1))
-              done
-              echo "    re-platform ok=$n_ok gagal=$n_fail"
               libtool -static -o "$DEPS/libfirehose_kernel.a" ./*.o
             )
             LIB="$DEPS/libfirehose_kernel.a"
