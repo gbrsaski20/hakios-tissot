@@ -367,14 +367,20 @@ jobs:
           echo "    cek products dir:"
           ls -l "$DEPS/products" 2>/dev/null | head -10 || true
           LIB=""
+          # PRODUCT_NAME = $(TARGET_NAME) = "libfirehose_kernel", dan Xcode
+          # menambahkan prefix "lib" lagi -> nama file jadi
+          # liblibfirehose_kernel.a. Terima keduanya.
           for c in "$CANDIDATES" \
+                   "$DEPS/firehose-dst/usr/local/lib/kernel/liblibfirehose_kernel.a" \
                    "$DEPS/products/libfirehose_kernel.a" \
-                   "$DEPS/sym/Release/libfirehose_kernel.a"; do
+                   "$DEPS/products/liblibfirehose_kernel.a" \
+                   "$DEPS/sym/Release/libfirehose_kernel.a" \
+                   "$DEPS/sym/Release/liblibfirehose_kernel.a"; do
             if [ -f "$c" ]; then LIB="$c"; break; fi
           done
           if [ -z "$LIB" ]; then
             LIB="$(find "$DEPS" "$HOME/Library/Developer/Xcode/DerivedData" \
-                   -name 'libfirehose_kernel.a' 2>/dev/null | head -1)"
+                   -name 'lib*firehose_kernel.a' 2>/dev/null | head -1)"
           fi
           if [ -z "$LIB" ]; then
             echo "::error::arsip libfirehose_kernel.a tidak ditemukan setelah build"
