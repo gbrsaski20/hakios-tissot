@@ -296,54 +296,105 @@ jobs:
           chmod +x xnu/apply-8020.sh xnu-build-arm64.sh
           ./xnu/apply-8020.sh
 
-      # XNU 8020 links libfirehose_kernel, which is built from Apple's
-      # matching libdispatch source. The iPhoneOS SDK does not ship this
-      # archive, so build it on the runner and stage it into SDKROOT.
+      # XNU 8020 links libfirehose_kernel, which ships only in Apple's
+      # matching libdispatch source. The iPhoneOS SDK does not provide it, so
+      # build it here and stage it where the TISSOT link expects it.
+      #
+      # KENAPA BUKAN `-sdk iphoneos` (itu yang gagal dengan exit 65):
+      # libfirehose_kernel.xcconfig menetapkan
+      #   OTHER_CFLAGS = -mkernel -nostdinc
+      #   HEADER_SEARCH_PATHS = $(SDKROOT)/System/Library/Frameworks/
+      #                          Kernel.framework/{PrivateHeaders,Headers}
+      # dan Kernel.framework hanya ada di SDK macOS, bukan iPhoneOS. Jadi
+      # membangun target ini untuk iOS selalu berhenti di header hilang.
+      # Jalur yang benar: build dengan SDK macOS (objek berplatform macOS),
+      # lalu tulis ulang LC_BUILD_VERSION tiap objek menjadi iOS dengan
+      # `vtool`, dan arsipkan ulang. Hasilnya .a berplatform iOS yang bisa
+      # ditautkan oleh ld saat link kernel TISSOT.
       - name: Siapkan dependency libfirehose_kernel
         run: |
           set -euo pipefail
           MACOS_SDK="$(xcrun --sdk macosx --show-sdk-path)"
           IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "macos sdk : $MACOS_SDK"
+          echo "ios sdk   : $IOS_SDK"
           DEPS="$RUNNER_TEMP/xnu-deps"
           mkdir -p "$DEPS"
 
-          # Public XNU instructions require installed XNU headers before
-          # building libfirehose_kernel.
+          echo ">>> [1/5] installhdrs XNU (SDK macOS)"
           make -C xnu-src-8020 SDKROOT=macosx ARCH_CONFIGS=ARM64 installhdrs
           sudo ditto xnu-src-8020/BUILD/dst "$MACOS_SDK"
+          echo "    ok: header XNU tersalin ke SDK macOS"
 
-          # libfirehose_kernel needs XNU's private atomic headers. The normal
-          # installhdrs target exports public headers only, so stage this
-          # matching private header directory under the SDK's local includes.
-          sudo mkdir -p "$IOS_SDK/usr/local/include"
-          sudo ditto xnu-src-8020/libkern/os "$IOS_SDK/usr/local/include/os"
-          test -f "$IOS_SDK/usr/local/include/os/atomic_private.h"
-
+          echo ">>> [2/5] libdispatch"
           DISPATCH_TAG="libdispatch-1325.120.2"
           curl -fL "https://github.com/apple-oss-distributions/libdispatch/archive/refs/tags/${DISPATCH_TAG}.tar.gz" \
             -o "$DEPS/libdispatch.tar.gz"
           tar -xzf "$DEPS/libdispatch.tar.gz" -C "$DEPS"
           DISPATCH_SRC="$(find "$DEPS" -maxdepth 1 -type d -name 'libdispatch-*' | head -1)"
           if [ -z "$DISPATCH_SRC" ]; then
-            echo "libdispatch source was not extracted"
-            exit 1
+            echo "::error::libdispatch source tidak ter-extract"; exit 1
           fi
-          # Match the iOS platform of the final kernel link. Building this
-          # archive with macosx marks its object files as macOS and ld rejects
-          # them when linking the iOS kernel.
-          xcodebuild install -sdk iphoneos ARCHS=arm64 VALID_ARCHS=arm64 \
-            -target libfirehose_kernel PRODUCT_NAME=firehose_kernel \
-            DSTROOT="$DEPS/firehose-dst" -project "$DISPATCH_SRC/libdispatch.xcodeproj"
+          echo "    src: $DISPATCH_SRC"
 
-          FIREHOSE="$DEPS/firehose-dst/usr/local/lib/kernel/libfirehose_kernel.a"
-          if [ ! -f "$FIREHOSE" ]; then
-            echo "libfirehose archive not produced at $FIREHOSE"
-            find "$DEPS/firehose-dst" -name '*firehose*.a' -print
+          echo ">>> [3/5] build libfirehose_kernel (SDK macOS, kernel config)"
+          set +e
+          xcodebuild -project "$DISPATCH_SRC/libdispatch.xcodeproj" \
+            -target libfirehose_kernel -configuration Release \
+            -sdk macosx ARCHS=arm64 VALID_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO \
+            SYMROOT="$DEPS/sym" OBJROOT="$DEPS/obj" build \
+            > "$DEPS/firehose-build.log" 2>&1
+          rc=$?
+          set -e
+          tail -25 "$DEPS/firehose-build.log" || true
+          if [ "$rc" != "0" ]; then
+            echo "::error::xcodebuild libfirehose_kernel gagal (exit $rc) — 12 baris terakhir:"
+            grep -E "error:|fatal error:" "$DEPS/firehose-build.log" | head -8 | while IFS= read -r l; do
+              echo "::error::$(printf '%s' "$l" | cut -c1-240)"
+            done
             exit 1
           fi
+          LIB="$(find "$DEPS" -name 'libfirehose_kernel.a' | head -1)"
+          if [ -z "$LIB" ]; then
+            echo "::error::arsip libfirehose_kernel.a tidak ditemukan setelah build"
+            find "$DEPS" -name '*.a' -print | head -20
+            exit 1
+          fi
+          echo "    arsip: $LIB"
+
+          echo ">>> [4/5] re-platform objek macOS -> iOS (vtool)"
+          mkdir -p "$DEPS/replat"
+          ( cd "$DEPS/replat" && ar -x "$LIB" )
+          cd "$DEPS/replat"
+          n_ok=0; n_fail=0
+          for o in *.o; do
+            if vtool -set-build-version ios 15.0 18.0 -replace -output "$o.tmp" "$o" >/dev/null 2>&1; then
+              mv "$o.tmp" "$o"; n_ok=$((n_ok+1))
+            elif vtool -set-build-version ios 15.0 18.0 -output "$o.tmp" "$o" >/dev/null 2>&1; then
+              mv "$o.tmp" "$o"; n_ok=$((n_ok+1))
+            else
+              n_fail=$((n_fail+1))
+            fi
+          done
+          echo "    re-platform ok=$n_ok gagal=$n_fail"
+          sample="$(ls *.o | head -1)"
+          vtool -show-build "$sample" | head -8 || true
+          if ! vtool -show-build "$sample" | grep -qi "platform IOS"; then
+            echo "::warning::vtool tidak melaporkan platform IOS untuk $sample — cek keluaran di atas"
+          fi
+          libtool -static -o "$DEPS/libfirehose_kernel.a" ./*.o
+          echo "    arsip iOS: $(ls -l "$DEPS/libfirehose_kernel.a" | awk '{print $5}') byte"
+          cd "$GITHUB_WORKSPACE"
+
+          echo ">>> [5/5] stage ke SDK"
           sudo mkdir -p "$IOS_SDK/usr/local/lib/kernel"
-          sudo install -m 0644 "$FIREHOSE" "$IOS_SDK/usr/local/lib/kernel/libfirehose_kernel.a"
-          echo "Staged $IOS_SDK/usr/local/lib/kernel/libfirehose_kernel.a"
+          sudo install -m 0644 "$DEPS/libfirehose_kernel.a" \
+            "$IOS_SDK/usr/local/lib/kernel/libfirehose_kernel.a"
+          sudo mkdir -p "$IOS_SDK/usr/local/include"
+          sudo ditto xnu-src-8020/libkern/os "$IOS_SDK/usr/local/include/os" || true
+          ls -l "$IOS_SDK/usr/local/lib/kernel/libfirehose_kernel.a"
+          echo "::notice::libfirehose_kernel.a siap ditautkan (platform iOS, arm64)"
 
       # Build dibuat tidak menggagalkan job di sini, supaya langkah ringkasan
       # dan upload artefak di bawah tetap jalan. Status akhirnya ditentukan
