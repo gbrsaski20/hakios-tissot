@@ -705,6 +705,20 @@ jobs:
           find "$OBJROOT" -maxdepth 2 -type d 2>/dev/null | head -15 || true
           echo "::notice::start.o=${START_O:-missing} log_start.s=${LOG_START:-0} arm64_objs=$n_arm total_objs=$n_obj __start=${SYM:-none}"
 
+          # --- apakah ada file .s yang dikompilasi sama sekali? ---
+          # Kalau locore.s/cswitch.s ikut, berarti khusus start.s ter-exclude.
+          # Kalau nol, berarti seluruh asm arm64 belum pernah masuk build.
+          n_src_s="$(ls xnu-src-8020/osfmk/arm64/*.s 2>/dev/null | wc -l | tr -d ' ')"
+          n_log_s="$(grep -cE -- '-c [^ ]*\.s( |$)' build.log 2>/dev/null || true)"
+          echo "file .s di osfmk/arm64 : ${n_src_s:-0}"
+          echo "kompilasi .s di log    : ${n_log_s:-0}"
+          echo "--- 5 baris kompilasi .s pertama ---"
+          grep -E -- '-c [^ ]*\.s( |$)' build.log 2>/dev/null | head -5 || echo "  tidak ada"
+          echo "--- objek dari osfmk/arm64 ---"
+          find "$OBJROOT" -ipath '*/osfmk/arm64/*' -iname '*.o' 2>/dev/null | head -8 || true
+          echo "::notice::asm: src_s=$n_src_s compiled_s=${n_log_s:-0} obj_arm64=$(find "$OBJROOT" -ipath '*/osfmk/arm64/*' -iname '*.o' 2>/dev/null | wc -l | tr -d ' ')"
+
+
 
 
       - name: Ringkasan job
