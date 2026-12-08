@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/config/MASTER.arm64.tissot
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,112 @@
 +#
 +# HakiOS: Mi A1 (tissot) ARM64 board configuration.
 +#
@@ -71,9 +71,7 @@ index 0000000..1111111
 +#  LIBKERN_RELEASE =[ LIBKERN_BASE ]
 +#  LIBKERN_DEV =    [ LIBKERN_BASE iotracking ]
 +#  LIBKERN_DEBUG =  [ LIBKERN_BASE iotracking ]
-+#  PERF_DBG_BASE =  [ mach_kdp config_serial_kdp ]
-+#  (kperf and kpc dropped: they program Apple's PMU and osfmk/arm64/kpc.c
-+#   is not in the public drop, so the file list would ask for a missing file)
++#  PERF_DBG_BASE =  [ mach_kdp config_serial_kdp kperf kpc ]
 +#  PERF_DBG_RELEASE=[ PERF_DBG_BASE ist_kdebug ]
 +#  PERF_DBG_DEV =   [ PERF_DBG_BASE config_dtrace zleaks kdp_interactive_debugging alternate_debugger interrupt_masked_debug sched_preemption_disable_debug ]
 +#  PERF_DBG_DEBUG = [ PERF_DBG_BASE config_dtrace zleaks kdp_interactive_debugging alternate_debugger interrupt_masked_debug sched_preemption_disable_debug ]

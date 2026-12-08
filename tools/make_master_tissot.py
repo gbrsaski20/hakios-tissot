@@ -49,14 +49,10 @@ HEADER = """\
 
 def build_file():
     body = open(DONOR, 'rb').read().decode()
-    # kperf/kpc program Apple's PMU, which this SoC does not have, and osfmk/arm64/kpc.c
-    # is not in the public drop either. ios-sweet drops both for the same reason.
-    a = '#  PERF_DBG_BASE =  [ mach_kdp config_serial_kdp kperf kpc ]'
-    b = ('#  PERF_DBG_BASE =  [ mach_kdp config_serial_kdp ]\n'
-         '#  (kperf and kpc dropped: they program Apple\'s PMU and osfmk/arm64/kpc.c\n'
-         '#   is not in the public drop, so the file list would ask for a missing file)')
-    if a in body:
-        body = body.replace(a, b)
+    # keep kperf/kpc in the option set: osfmk/kern/processor.c refers to
+    # RUNNING_TIMER_KPERF/kperf_timer_expire unconditionally and kperf_kpc.h needs
+    # KPC_MAX_COUNTERS, so dropping the tokens breaks the compile. The missing
+    # osfmk/arm64/kpc.c is supplied as a stub instead (patch 0020).
     # keep the whole donor file: the `#  NAME = [ tokens ]` block at the top *is*
     # the config data (doconf parses those comment lines), and it is what carries
     # ARM_EXTRAS_BASE -> nos_arm_asm
