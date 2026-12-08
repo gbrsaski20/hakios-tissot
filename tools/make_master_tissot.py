@@ -49,6 +49,14 @@ HEADER = """\
 
 def build_file():
     body = open(DONOR, 'rb').read().decode()
+    # kperf/kpc program Apple's PMU, which this SoC does not have, and osfmk/arm64/kpc.c
+    # is not in the public drop either. ios-sweet drops both for the same reason.
+    a = '#  PERF_DBG_BASE =  [ mach_kdp config_serial_kdp kperf kpc ]'
+    b = ('#  PERF_DBG_BASE =  [ mach_kdp config_serial_kdp ]\n'
+         '#  (kperf and kpc dropped: they program Apple\'s PMU and osfmk/arm64/kpc.c\n'
+         '#   is not in the public drop, so the file list would ask for a missing file)')
+    if a in body:
+        body = body.replace(a, b)
     # keep the whole donor file: the `#  NAME = [ tokens ]` block at the top *is*
     # the config data (doconf parses those comment lines), and it is what carries
     # ARM_EXTRAS_BASE -> nos_arm_asm
@@ -70,9 +78,15 @@ def main():
     print('wrote %s' % OUT)
 
     # validate against a throwaway tree that has the pristine xnu-8020 config dir
+    # validate against a throwaway tree built from the *pristine* source, not the
+    # patched xnu-src-8020 (which already contains this file)
+    pristine = os.path.join(SRC, '..', '..', 'xnu-deps', 'build', 'xnu-xnu-8020.140.41', 'config')
+    if not os.path.isdir(pristine):
+        pristine = os.path.join(SRC, 'config')
     tmp = tempfile.mkdtemp()
     try:
-        shutil.copytree(os.path.join(SRC, 'config'), os.path.join(tmp, 'config'))
+        shutil.copytree(pristine, os.path.join(tmp, 'config'))
+        os.path.exists(os.path.join(tmp, TARGET)) and os.remove(os.path.join(tmp, TARGET))
         run = lambda *a: subprocess.run(a[:1] + ('-c', 'core.autocrlf=false') + a[1:], cwd=tmp,
                                         capture_output=True, text=True)
         run('git', 'init', '-q')

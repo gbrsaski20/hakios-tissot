@@ -21,16 +21,15 @@ OPTION = re.compile(r'^\s*(?:options|option|makeoptions|pseudo-device|device|mac
 
 
 def read_masters(cfgdir, arch, soc):
-    """MASTER plus the arch file doconf would pick (same order as the csh loop)."""
-    base = os.path.join(cfgdir, 'MASTER')
-    cands = ['MASTER.%s.%s' % (arch, soc), 'MASTER.%s' % arch] if soc else ['MASTER.%s' % arch]
-    picked = [c for c in cands if os.path.exists(os.path.join(cfgdir, c))]
+    """MASTER plus the ONE arch file doconf would pick (its csh loop breaks on the first hit)."""
+    cands = (['MASTER.%s.%s' % (arch, soc), 'MASTER.%s' % arch] if soc else ['MASTER.%s' % arch])
+    picked = next(c for c in cands if os.path.exists(os.path.join(cfgdir, c)))
     text = ''
-    for f in ['MASTER'] + picked:
+    for f in ['MASTER', picked]:
         p = os.path.join(cfgdir, f)
         if os.path.exists(p):
             text += open(p, 'rb').read().decode('utf8', 'replace').replace('\r\n', '\n') + '\n'
-    return picked, text
+    return [picked], text
 
 
 def groups_of(text):
