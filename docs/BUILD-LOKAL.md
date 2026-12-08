@@ -141,66 +141,43 @@ grep -cE -- '-c [^ ]*\.s( |$)' build.log                      # 0  <- tidak diko
 find xnu-src-8020/BUILD -name 'start.o'                       # kosong
 ```
 
-Penyebabnya: `osfmk/arm64/Makefile` di tag publik `xnu-8020.140.41` **hanya
-memuat daftar header**, tanpa daftar source. Daftar source lengkap untuk arm64
-ada di `osfmk/conf/files.arm64` (46 entri, 26 di antaranya `.s`), dan jalur itu
-hanya dipakai oleh build gaya *config* (seperti port Raspberry Pi
-`config/MASTER.arm64.bcm2837`), bukan jalur `make` Apple yang dipakai skrip ini.
+Penyebabnya **bukan** Makefile yang kurang daftar: di xnu-8020 seluruh daftar
+source dihitung oleh `doconf` dari `osfmk/conf/files.arm64`, dan baris-baris
+assembly di sana berbentuk:
 
-Dua cara memperbaiki, pilih satu:
-
-### Opsi A — jalur config (paling sesuai desain XNU)
-
-1. Salin `config/MASTER.arm64.bcm2837` menjadi `config/MASTER.arm64.TISSOT`,
-   ganti `KERNEL_BASE`/`ARM_EXTRAS_*` sesuai kebutuhan board, dan hapus bagian
-   Pi-spesifik.
-2. Buat `config/TISSOT` (nama config) yang meng-include MASTER itu.
-3. Build dengan jalur `DOCONF`:
-   ```bash
-   make -C xnu-src-8020 ARCH_CONFIGS=ARM64 KERNEL_CONFIG=TISSOT DOCONF_ARCH_CONFIG_ARM64=TISSOT
-   ```
-4. Keuntungan: 21 file `.s` + seluruh C ikut otomatis, `__start`, `locore`,
-   `cswitch`, `caches_asm` semua ada.
-   Kekurangan: cara build berubah, perlu waktu untuk menyetel option board.
-
-### Opsi B — tetap jalur `make` Apple, suntik daftar asm
-
-Tambahkan daftar file `.s` ke `osfmk/arm64/Makefile` lewat patch baru
-(`xnu/patches-8020/0017-arm64-sources.patch`), dengan bentuk yang sama seperti
-direktori lain yang punya daftar, misalnya:
-
-```make
-KERNELFILES = \
-	start.s \
-	locore.s \
-	cswitch.s \
-	... (21 file) ...
+```
+osfmk/arm64/start.s   optional nos_arm_asm
+osfmk/arm64/locore.s  optional nos_arm_asm
 ```
 
-Lalu pastikan `MakeInc.rule` benar-benar memakainya untuk target kernel:
+`optional <token>` artinya file itu hanya ikut kalau token `nos_arm_asm` ada di
+set config. Token itu masuk lewat `KERNEL_BASE`/`ARM_EXTRAS_BASE` yang
+dideklarasikan di file MASTER — dan `doconf` mem-parse baris komentar
+`#  NAMA = [ token ]` sebagai data, bukan dokumentasi (lihat aturan `sed` di
+`SETUP/config/doconf`).
+
+Masalahnya: `-soc tissot` tidak punya `config/MASTER.arm64.tissot`, jadi
+`doconf` jatuh ke `config/MASTER.arm64` (default Apple) yang `KERNEL_BASE`-nya
+**tidak** memuat `ARM_EXTRAS_BASE`. Hasilnya nol file `.s` dikompilasi sementara
+seluruh C lolos — build terlihat hampir sehat.
+
+**Perbaikan yang dipakai: `xnu/patches-8020/0017-master-arm64-tissot.patch`.**
+Isinya `config/MASTER.arm64.tissot`, disalin dari `MASTER.arm64.bcm2837` (satu-
+satunya board config ARM64 publik yang `KERNEL_BASE`-nya menarik
+`ARM_EXTRAS_BASE = [ nos_arm_pmap nos_arm_asm ]`), sama-sama ARMv8.0 non-Apple.
+Regenerasi + verifikasi: `python3 tools/make_master_tissot.py`.
+
+### Kalau ingin memeriksa sendiri
 
 ```bash
-grep -n 'KERNELFILES' xnu-src-8020/makedefs/MakeInc.* | head
-grep -n 'S_RULE' xnu-src-8020/makedefs/MakeInc.rule | head
+grep -n "optional nos_arm_asm" xnu-src-8020/osfmk/conf/files.arm64 | head
+ls config/MASTER.arm64.*                        # harus ada MASTER.arm64.tissot
+grep -n "ARM_EXTRAS_BASE =" config/MASTER.arm64.tissot
 ```
 
-Kelebihan: tidak mengubah cara build.
-Risiko: kalau `KERNELFILES` di direktori itu ternyata juga dipakai untuk daftar
-header, file header bisa ikut dianggap source — jadi cek dulu satu direktori
-yang sudah punya `KERNELFILES` (mis. `osfmk/vm/Makefile`) sebagai contoh bentuk
-yang benar sebelum menulis patch.
+Kalau `MASTER.arm64.tissot` tidak ada, jangan cari kesalahan di clang/Xcode —
+assembly-nya memang tidak pernah masuk daftar build.
 
-Kalau ragu, jalankan dulu di macOS-mu:
-
-```bash
-cd ~/hakios-tissot/xnu-src-8020
-make SDKROOT=macosx ARCH_CONFIGS=ARM64 CURRENT_MACHINE_CONFIG=TISSOT \
-     CURRENT_BUILD_CONFIG=DEVELOPMENT CURRENT_KERNEL_CONFIG=DEVELOPMENT -n \
-  | grep -E 'arm64/(start|locore)\.s' | head
-```
-
-Kalau `make -n` tidak pernah mencetak perintah kompilasi untuk `start.s`, berarti
-opsi B memang perlu patch daftar file — bukan salah setelan.
 
 ---
 
