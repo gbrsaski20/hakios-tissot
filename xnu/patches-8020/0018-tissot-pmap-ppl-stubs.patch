@@ -1,0 +1,62 @@
+diff --git a/osfmk/arm/pmap/pmap_internal.h b/osfmk/arm/pmap/pmap_internal.h
+index 0000000..1111111 100644
+--- a/osfmk/arm/pmap/pmap_internal.h
++++ b/osfmk/arm/pmap/pmap_internal.h
+@@ -425,4 +425,39 @@
+ }
+ #endif /* __arm64__ */
+ 
++
++/*
++ * HakiOS/tissot: xnu-8020.140.41 calls pmap_ppl_lockdown_pages(),
++ * pmap_ppl_unlockdown_pages() and ptep_get_iommu() from osfmk/arm/pmap.c, but
++ * the published tree ships no definition of any of them (they live in Apple's
++ * private Page Protection Layer). This port builds without XNU_MONITOR, so the
++ * protection layer is not in use and the lockdown hooks are no-ops.
++ *
++ * Guarded by HAKIOS_PMAP_PPL_STUBS_DEFINED so a tree that does ship the real
++ * PPL code can still be built by removing that define.
++ */
++#ifndef HAKIOS_PMAP_PPL_STUBS_DEFINED
++#define HAKIOS_PMAP_PPL_STUBS_DEFINED 1
++
++#if !XNU_MONITOR
++static inline void
++pmap_ppl_lockdown_pages(__unused vm_address_t kva, __unused vm_size_t size,
++    __unused unsigned int lockdown_flag, __unused bool ppl_writable)
++{
++}
++
++static inline void
++pmap_ppl_unlockdown_pages(__unused vm_address_t kva, __unused vm_size_t size,
++    __unused unsigned int lockdown_flag, __unused bool ppl_writable)
++{
++}
++#endif /* !XNU_MONITOR */
++
++static inline void *
++ptep_get_iommu(arm_ptep_t pte_p)
++{
++	return (void *)(uintptr_t)pte_p;
++}
++
++#endif /* HAKIOS_PMAP_PPL_STUBS_DEFINED */
+ #endif /* _ARM_PMAP_PMAP_INTERNAL_H_ */
+diff --git a/osfmk/arm/pmap.c b/osfmk/arm/pmap.c
+index 0000000..1111111 100644
+--- a/osfmk/arm/pmap.c
++++ b/osfmk/arm/pmap.c
+@@ -4681,6 +4681,13 @@
+  *		Lower the permission for all mappings to a given
+  *		page.
+  */
++/*
++ * HakiOS/tissot: the definition sits at the bottom of this file, but the first
++ * call is in pmap_page_protect_options_with_flush_range() below, and the
++ * published tree has no prototype for it anywhere.
++ */
++static void pmap_phys_write_disable(vm_address_t va);
++
+ MARK_AS_PMAP_TEXT static void
+ pmap_page_protect_options_with_flush_range(
+ 	ppnum_t ppnum,
