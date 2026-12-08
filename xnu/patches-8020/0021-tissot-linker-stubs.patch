@@ -1,0 +1,50 @@
+diff --git a/osfmk/arm/pmap/pmap_ppl_interface.c b/osfmk/arm/pmap/pmap_ppl_interface.c
+index 0000000..1111111 100644
+--- a/osfmk/arm/pmap/pmap_ppl_interface.c
++++ b/osfmk/arm/pmap/pmap_ppl_interface.c
+@@ -291,3 +291,45 @@
+ 	__builtin_unreachable();
+ #endif /* XNU_MONITOR */
+ }
++
++/*
++ * HakiOS/tissot: the four symbols below are referenced by the public xnu-8020
++ * sources but defined nowhere in the drop (Apple-private monitor runtime, pmap
++ * code-signing hooks and the preemption instrumentation). Linking the kernel for
++ * a non-Apple board fails with "symbol(s) not found for architecture arm64"
++ * until they exist.
++ */
++
++/* No secure monitor runtime on this SoC, and nothing calls into EL3 here. */
++void
++ml_enable_monitor(void)
++{
++}
++
++/*
++ * PMAP_CS (code-signing enforcement in the pmap) is not enabled for this port;
++ * osfmk/x86_64/pmap.c answers exactly the same way.
++ */
++kern_return_t
++pmap_cs_allow_invalid(__unused pmap_t pmap)
++{
++	return KERN_SUCCESS;
++}
++
++kern_return_t
++pmap_cs_fork_prepare(__unused pmap_t old_pmap, __unused pmap_t new_pmap)
++{
++	return KERN_SUCCESS;
++}
++
++/*
++ * pmap.h turns this into a macro unless SCHED_PREEMPTION_DISABLE_DEBUG is on, in
++ * which case it expects an out-of-line function. Give it the real check.
++ */
++#if SCHED_PREEMPTION_DISABLE_DEBUG && (DEBUG || DEVELOPMENT)
++bool
++pmap_pending_preemption(void)
++{
++	return _pmap_pending_preemption_real();
++}
++#endif
