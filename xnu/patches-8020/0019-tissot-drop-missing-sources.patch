@@ -1,0 +1,13 @@
+diff --git a/osfmk/conf/files.arm64 b/osfmk/conf/files.arm64
+index 0000000..1111111 100644
+--- a/osfmk/conf/files.arm64
++++ b/osfmk/conf/files.arm64
+@@ -24,7 +24,7 @@
+ osfmk/arm64/WKdmData.s		standard
+ osfmk/arm64/lz4_decode_arm64.s  standard
+ osfmk/arm64/lz4_encode_arm64.s  standard
+-osfmk/arm64/amcc_rorgn.c optional nos_arm_asm
++# HakiOS/tissot: amcc_rorgn.c		Apple silicon AMCC read-only region, not in the public drop	osfmk/arm64/amcc_rorgn.c optional nos_arm_asm
+ osfmk/arm64/bcopy.s standard
+ osfmk/arm64/bzero.s standard
+ osfmk/arm/caches.c		standard
