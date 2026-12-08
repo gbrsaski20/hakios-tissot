@@ -27,7 +27,8 @@ import difflib, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SRC = os.path.join(ROOT, 'xnu-src-8020')
+_PRISTINE = os.path.join(ROOT, 'xnu-deps', 'build', 'xnu-xnu-8020.140.41')
+SRC = _PRISTINE if os.path.isdir(_PRISTINE) else os.path.join(ROOT, 'xnu-src-8020')
 OUT = os.path.join(ROOT, 'xnu', 'patches-8020', '0022-tissot-drop-apple-symbols.patch')
 FILES = ['config/Private.exports', 'config/Private.arm64.exports']
 
@@ -94,7 +95,7 @@ def main():
         blobs[rel] = (before, after)
         diff = ''.join(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
                                            fromfile='a/' + rel, tofile='b/' + rel, n=3))
-        patches.append('diff --git a/%s b/%s\nindex 0000000..1111111 100644\n' % (rel, rel) + diff)
+        patches.append('diff --git a/%s b/%s\nindex 1111111..2222222 100644\n' % (rel, rel) + diff)
     if not patches:
         sys.exit('nothing to drop (already patched?)')
     patch = ''.join(patches)

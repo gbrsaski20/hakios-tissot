@@ -19,7 +19,8 @@ import difflib, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SRC = os.path.join(ROOT, 'xnu-src-8020')
+_PRISTINE = os.path.join(ROOT, 'xnu-deps', 'build', 'xnu-xnu-8020.140.41')
+SRC = _PRISTINE if os.path.isdir(_PRISTINE) else os.path.join(ROOT, 'xnu-src-8020')
 TARGET = 'osfmk/conf/files.arm64'
 OUT = os.path.join(ROOT, 'xnu', 'patches-8020', '0019-tissot-drop-missing-sources.patch')
 
@@ -52,7 +53,7 @@ def main():
         sys.exit('nothing to comment out (already patched?)')
     diff = ''.join(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
                                         fromfile='a/' + TARGET, tofile='b/' + TARGET, n=3))
-    patch = ('diff --git a/%s b/%s\nindex 0000000..1111111 100644\n' % (TARGET, TARGET)) + diff
+    patch = ('diff --git a/%s b/%s\nindex 1111111..2222222 100644\n' % (TARGET, TARGET)) + diff
     if '--check' in sys.argv:
         print('would write %s' % OUT)
         return

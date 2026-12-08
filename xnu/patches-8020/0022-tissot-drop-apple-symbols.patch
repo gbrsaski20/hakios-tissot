@@ -1,5 +1,5 @@
 diff --git a/config/Private.exports b/config/Private.exports
-index 0000000..1111111 100644
+index 1111111..2222222 100644
 --- a/config/Private.exports
 +++ b/config/Private.exports
 @@ -698,14 +698,14 @@
@@ -26,7 +26,7 @@ index 0000000..1111111 100644
  _port_name_to_thread
  _post_sys_powersource
 diff --git a/config/Private.arm64.exports b/config/Private.arm64.exports
-index 0000000..1111111 100644
+index 1111111..2222222 100644
 --- a/config/Private.arm64.exports
 +++ b/config/Private.arm64.exports
 @@ -62,22 +62,22 @@
