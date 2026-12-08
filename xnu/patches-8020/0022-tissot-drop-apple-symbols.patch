@@ -1,0 +1,17 @@
+diff --git a/config/Private.arm64.exports b/config/Private.arm64.exports
+index 0000000..1111111 100644
+--- a/config/Private.arm64.exports
++++ b/config/Private.arm64.exports
+@@ -78,9 +78,9 @@
+ _t6000dart_vo_tte
+ _t8110dart_get_desc
+ _t8110dart_max_translation_levels
+-_t8110dart_vo_tte
+-_t8110dart_vo_tt_index
+-_uat_get_desc
++# HakiOS/tissot: _t8110dart_vo_tte (Apple A16/A17 DART driver, not built for Cortex-A53)
++# HakiOS/tissot: _t8110dart_vo_tt_index (idem)
++# HakiOS/tissot: _uat_get_desc (Apple unified address translation, not built here)
+ _set_invalidate_hmac_function
+ _PE_panic_debugging_enabled
+ _register_additional_panic_data_buffer
