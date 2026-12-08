@@ -32,6 +32,18 @@ OUT = os.path.join(ROOT, 'xnu', 'patches-8020', '0018-tissot-pmap-ppl-stubs.patc
 
 HEADER_PATH = 'osfmk/arm/pmap/pmap_internal.h'
 PMAP_PATH = 'osfmk/arm/pmap.c'
+TUN_PATH = 'osfmk/arm64/tunables/tunables.s'
+
+TUN_CONTENT = '''/*
+ * HakiOS/tissot: Apple's per-SoC CPU tunables (implementation-defined HID/ACC
+ * register settings applied in start.s) are not in the open source drop, and
+ * none of them exist on Cortex-A53. APPLY_TUNABLES therefore does nothing.
+ *
+ * Same stub as the ios-sweet tree uses; start.s includes this file at line 36.
+ */
+.macro APPLY_TUNABLES midr, tmp1, tmp2
+.endmacro
+'''
 
 HEADER_BLOCK = '''
 /*
@@ -61,11 +73,9 @@ pmap_ppl_unlockdown_pages(__unused vm_address_t kva, __unused vm_size_t size,
 }
 #endif /* !XNU_MONITOR */
 
-static inline void *
-ptep_get_iommu(arm_ptep_t pte_p)
-{
-	return (void *)(uintptr_t)pte_p;
-}
+/* a macro, not a function: the type the call site passes (arm_ptep_t) is not
+ * visible in every translation unit that includes this header */
+#define ptep_get_iommu(pte_p)   ((void *)(uintptr_t)(pte_p))
 
 #endif /* HAKIOS_PMAP_PPL_STUBS_DEFINED */
 '''
@@ -97,6 +107,13 @@ def edit_pmap(text):
 
 
 EDITS = [(HEADER_PATH, edit_header), (PMAP_PATH, edit_pmap)]
+NEW_FILES = [(TUN_PATH, TUN_CONTENT)]
+
+
+def new_file_patch(path, content):
+    body = ''.join(difflib.unified_diff([], content.splitlines(True), fromfile='/dev/null',
+                                        tofile='b/' + path, n=3))
+    return 'diff --git a/%s b/%s\nnew file mode 100644\nindex 0000000..1111111\n' % (path, path) + body
 
 
 def unified(path, before, after):
@@ -114,8 +131,9 @@ def main():
         before = open(full, 'rb').read().decode().replace('\r\n', '\n')
         blobs[path] = (before, fn(before))
     patch = ''.join(unified(p, *blobs[p]) for p, _ in EDITS)
+    patch += ''.join(new_file_patch(p, c) for p, c in NEW_FILES)
     if '--check' in sys.argv:
-        print('would write %s (%d files)' % (OUT, len(EDITS)))
+        print('would write %s (%d files)' % (OUT, len(EDITS) + len(NEW_FILES)))
         return
     open(OUT, 'w', newline='\n').write(patch)
     print('wrote %s' % OUT)
@@ -139,7 +157,11 @@ def main():
             got = open(os.path.join(tmp, *path.split('/')), newline='').read().replace('\r\n', '\n')
             if got != after:
                 sys.exit('applied %s differs from the generated one' % path)
-        print('git apply --check ok, both files match after applying')
+        for path, content in NEW_FILES:
+            got = open(os.path.join(tmp, *path.split('/')), newline='').read().replace('\r\n', '\n')
+            if got != content:
+                sys.exit('new file %s differs' % path)
+        print('git apply --check ok, %d files match after applying' % (len(EDITS) + len(NEW_FILES)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
