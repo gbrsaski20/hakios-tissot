@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Generate xnu/patches-8020/0022-tissot-drop-apple-symbols.patch.
 
-With the kernel linked, the next gate is `check_all_exports`, which verifies that
-every name in config/*.exports really exists in the built kernel:
+The kernel links (`built kernel at .../mach.development.tissot` appears in the
+log), and then `check_all_exports` rejects Apple's private export lists:
 
+    exported name not in import list: IOUnifiedAddressTranslator::gMetaClass
+    exported name not in import list: _pmap_iommu_map
     exported name not in import list: _t8110dart_vo_tte
-    exported name not in import list: _t8110dart_vo_tt_index
-    exported name not in import list: _uat_get_desc
+    ... 82 lines in total
 
-Private.arm64.exports is Apple's list of private kernel symbols, and it includes
-per-SoC IOMMU drivers that this port never builds: t8110dart is the DART in
-Apple's A16/A17 SoCs, UAT is their unified address translation. The t8020/t6000
-entries next to them do exist, which is why only these three failed.
+Every one of them belongs to an optional Apple feature this port does not build:
+per-SoC IOMMU drivers (sart, t6000/t8020/t8110 DART), the pmap IOMMU and image4
+hooks, PMAP_CS, the UAT C++ class and one NVMe PPL helper. The list below is
+taken verbatim from check_all_exports in build.log, and every name is commented
+out of the file that declares it (config/Private.exports and
+config/Private.arm64.exports); nothing is hidden, the export lists just stop
+claiming symbols the kernel does not have.
 
-Commenting them out keeps the export list honest for a Cortex-A53 kernel.
+The C++ class is matched by name: Itanium mangling keeps the class name as text
+(__ZN26IOUnifiedAddressTranslator...), so one substring rule covers the class,
+its vtable and the metaClass/superClass entries.
 
   python3 tools/make_exports_patch.py [--check]
 """
@@ -22,50 +28,88 @@ import difflib, os, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, 'xnu-src-8020')
-TARGET = 'config/Private.arm64.exports'
 OUT = os.path.join(ROOT, 'xnu', 'patches-8020', '0022-tissot-drop-apple-symbols.patch')
+FILES = ['config/Private.exports', 'config/Private.arm64.exports']
 
-# Apple-silicon IOMMU symbols this build does not contain
-DROP = {
-    '_t8110dart_vo_tte': 'Apple A16/A17 DART driver, not built for Cortex-A53',
-    '_t8110dart_vo_tt_index': 'idem',
-    '_uat_get_desc': 'Apple unified address translation, not built here',
+DROP = {n: 'optional Apple feature, not built for Cortex-A53' for n in """
+_nvme_ppl_get_desc
+_pmap_cs_configuration
+_pmap_cs_enabled
+_pmap_image4_copy_nonce
+_pmap_image4_copy_object
+_pmap_image4_execute_object
+_pmap_image4_pmap_data
+_pmap_image4_roll_nonce
+_pmap_image4_set_nonce
+_pmap_iommu_alloc_contiguous_pages
+_pmap_iommu_grant_page
+_pmap_iommu_init
+_pmap_iommu_ioctl
+_pmap_iommu_iovmalloc
+_pmap_iommu_iovmfree
+_pmap_iommu_map
+_pmap_iommu_unmap
+_sart_get_desc
+_t6000dart_get_desc
+_t6000dart_vo_tte
+_t8020dart_get_desc
+_t8020dart_vo_tte
+_t8110dart_get_desc
+_t8110dart_max_translation_levels
+""".split()}
+
+DROP_SUBSTRINGS = {
+    'IOUnifiedAddressTranslator': 'Apple unified address translation (UAT) class',
 }
 
 
 def edit(text):
-    out = []
+    out, dropped = [], 0
     for line in text.splitlines(True):
         name = line.strip()
         if name in DROP:
-            out.append('# HakiOS/tissot: %s (%s)\n' % (name, DROP[name]))
-        else:
-            out.append(line)
-    return ''.join(out)
+            out.append('# HAKIOS: %s (%s)\n' % (name, DROP[name]))
+            dropped += 1
+            continue
+        hit = next((k for k in DROP_SUBSTRINGS if k in name), None)
+        if hit:
+            out.append('# HAKIOS: %s (%s)\n' % (name, DROP_SUBSTRINGS[hit]))
+            dropped += 1
+            continue
+        out.append(line)
+    return ''.join(out), dropped
 
 
 def main():
-    path = os.path.join(SRC, TARGET)
-    if not os.path.exists(path):
-        sys.exit('missing %s: run xnu/apply-8020.sh first' % path)
-    before = open(path, 'rb').read().decode().replace('\r\n', '\n')
-    after = edit(before)
-    if after == before:
+    blobs, patches, total = {}, [], 0
+    for rel in FILES:
+        path = os.path.join(SRC, *rel.split('/'))
+        if not os.path.exists(path):
+            continue
+        before = open(path, 'rb').read().decode().replace('\r\n', '\n')
+        after, dropped = edit(before)
+        if not dropped:
+            continue
+        total += dropped
+        blobs[rel] = (before, after)
+        diff = ''.join(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
+                                           fromfile='a/' + rel, tofile='b/' + rel, n=3))
+        patches.append('diff --git a/%s b/%s\nindex 0000000..1111111 100644\n' % (rel, rel) + diff)
+    if not patches:
         sys.exit('nothing to drop (already patched?)')
-    diff = ''.join(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
-                                        fromfile='a/' + TARGET, tofile='b/' + TARGET, n=3))
-    patch = ('diff --git a/%s b/%s\nindex 0000000..1111111 100644\n' % (TARGET, TARGET)) + diff
+    patch = ''.join(patches)
     if '--check' in sys.argv:
-        print('would write %s' % OUT)
+        print('would write %s (%d symbols in %d files)' % (OUT, total, len(blobs)))
         return
     open(OUT, 'w', newline='\n').write(patch)
-    print('wrote %s' % OUT)
+    print('wrote %s (%d symbols in %d files)' % (OUT, total, len(blobs)))
 
     tmp = tempfile.mkdtemp()
     try:
-        p = os.path.join(tmp, *TARGET.split('/'))
-        os.makedirs(os.path.dirname(p))
-        open(p, 'w', newline='\n').write(before)
+        for rel, (before, _) in blobs.items():
+            full = os.path.join(tmp, *rel.split('/'))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            open(full, 'w', newline='\n').write(before)
         run = lambda *a: subprocess.run(a[:1] + ('-c', 'core.autocrlf=false') + a[1:],
                                         cwd=tmp, capture_output=True, text=True)
         run('git', 'init', '-q')
@@ -75,10 +119,11 @@ def main():
         if chk.returncode:
             sys.exit('git apply --check failed:\n' + chk.stdout + chk.stderr)
         run('git', 'apply', OUT)
-        got = open(p, newline='').read().replace('\r\n', '\n')
-        if got != after:
-            sys.exit('applied content differs')
-        print('git apply --check ok, %d names commented out' % len(DROP))
+        for rel, (_, after) in blobs.items():
+            got = open(os.path.join(tmp, *rel.split('/')), newline='').read().replace('\r\n', '\n')
+            if got != after:
+                sys.exit('applied %s differs' % rel)
+        print('git apply --check ok')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

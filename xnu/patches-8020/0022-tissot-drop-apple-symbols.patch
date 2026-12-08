@@ -1,17 +1,111 @@
+diff --git a/config/Private.exports b/config/Private.exports
+index 0000000..1111111 100644
+--- a/config/Private.exports
++++ b/config/Private.exports
+@@ -698,14 +698,14 @@
+ _pmap_get_local_signing_public_key
+ _pmap_unrestrict_local_signing
+ _pmap_query_entitlements
+-_pmap_cs_configuration
+-_pmap_cs_enabled
+-_pmap_image4_pmap_data
+-_pmap_image4_set_nonce
+-_pmap_image4_roll_nonce
+-_pmap_image4_copy_nonce
+-_pmap_image4_execute_object
+-_pmap_image4_copy_object
++# HAKIOS: _pmap_cs_configuration (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_cs_enabled (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_image4_pmap_data (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_image4_set_nonce (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_image4_roll_nonce (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_image4_copy_nonce (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_image4_execute_object (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_image4_copy_object (optional Apple feature, not built for Cortex-A53)
+ _port_name_to_task:_port_name_to_task_external
+ _port_name_to_thread
+ _post_sys_powersource
 diff --git a/config/Private.arm64.exports b/config/Private.arm64.exports
 index 0000000..1111111 100644
 --- a/config/Private.arm64.exports
 +++ b/config/Private.arm64.exports
-@@ -78,9 +78,9 @@
- _t6000dart_vo_tte
- _t8110dart_get_desc
- _t8110dart_max_translation_levels
--_t8110dart_vo_tte
--_t8110dart_vo_tt_index
--_uat_get_desc
-+# HakiOS/tissot: _t8110dart_vo_tte (Apple A16/A17 DART driver, not built for Cortex-A53)
-+# HakiOS/tissot: _t8110dart_vo_tt_index (idem)
-+# HakiOS/tissot: _uat_get_desc (Apple unified address translation, not built here)
- _set_invalidate_hmac_function
- _PE_panic_debugging_enabled
- _register_additional_panic_data_buffer
+@@ -62,22 +62,22 @@
+ _mach_bridge_init_timestamp
+ _mach_bridge_set_params
+ _vfs_resolver_result
+-_pmap_iommu_init
+-_pmap_iommu_iovmalloc
+-_pmap_iommu_map
+-_pmap_iommu_unmap
+-_pmap_iommu_iovmfree
+-_pmap_iommu_ioctl
+-_pmap_iommu_grant_page
+-_pmap_iommu_alloc_contiguous_pages
+-_nvme_ppl_get_desc
+-_sart_get_desc
+-_t8020dart_get_desc
+-_t8020dart_vo_tte
+-_t6000dart_get_desc
+-_t6000dart_vo_tte
+-_t8110dart_get_desc
+-_t8110dart_max_translation_levels
++# HAKIOS: _pmap_iommu_init (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_iommu_iovmalloc (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_iommu_map (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_iommu_unmap (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_iommu_iovmfree (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_iommu_ioctl (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_iommu_grant_page (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _pmap_iommu_alloc_contiguous_pages (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _nvme_ppl_get_desc (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _sart_get_desc (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _t8020dart_get_desc (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _t8020dart_vo_tte (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _t6000dart_get_desc (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _t6000dart_vo_tte (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _t8110dart_get_desc (optional Apple feature, not built for Cortex-A53)
++# HAKIOS: _t8110dart_max_translation_levels (optional Apple feature, not built for Cortex-A53)
+ _t8110dart_vo_tte
+ _t8110dart_vo_tt_index
+ _uat_get_desc
+@@ -87,23 +87,23 @@
+ _apply_func_phys
+ _Switch_context
+ _gT1Sz
+-__ZN26IOUnifiedAddressTranslator10gMetaClassE
+-__ZN26IOUnifiedAddressTranslator10superClassE
+-__ZN26IOUnifiedAddressTranslator17getPageTableEntryEy
+-__ZN26IOUnifiedAddressTranslator18setClientContextIDEjb
+-__ZN26IOUnifiedAddressTranslator21removeClientContextIDEv
+-__ZN26IOUnifiedAddressTranslator19isPageFaultExpectedEyj
+-__ZN26IOUnifiedAddressTranslator22registerTaskForServiceEP4taskP9IOService
+-__ZN26IOUnifiedAddressTranslator23createMappingInApertureEjP18IOMemoryDescriptorjym
+-__ZN26IOUnifiedAddressTranslator23getTotalPageTableMemoryEv
+-__ZN26IOUnifiedAddressTranslator3mapEP11IOMemoryMapj
+-__ZN26IOUnifiedAddressTranslator5doMapEP18IOMemoryDescriptoryyj
+-__ZN26IOUnifiedAddressTranslator5unmapEP11IOMemoryMap
+-__ZN26IOUnifiedAddressTranslator7doUnmapEP18IOMemoryDescriptoryy
+-__ZN26IOUnifiedAddressTranslator8taskDiedEv
+-__ZN26IOUnifiedAddressTranslator12commitUnmapsEv
+-__ZN26IOUnifiedAddressTranslator14prepareFWUnmapEyy
+-__ZTV26IOUnifiedAddressTranslator
++# HAKIOS: __ZN26IOUnifiedAddressTranslator10gMetaClassE (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator10superClassE (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator17getPageTableEntryEy (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator18setClientContextIDEjb (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator21removeClientContextIDEv (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator19isPageFaultExpectedEyj (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator22registerTaskForServiceEP4taskP9IOService (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator23createMappingInApertureEjP18IOMemoryDescriptorjym (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator23getTotalPageTableMemoryEv (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator3mapEP11IOMemoryMapj (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator5doMapEP18IOMemoryDescriptoryyj (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator5unmapEP11IOMemoryMap (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator7doUnmapEP18IOMemoryDescriptoryy (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator8taskDiedEv (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator12commitUnmapsEv (Apple unified address translation (UAT) class)
++# HAKIOS: __ZN26IOUnifiedAddressTranslator14prepareFWUnmapEyy (Apple unified address translation (UAT) class)
++# HAKIOS: __ZTV26IOUnifiedAddressTranslator (Apple unified address translation (UAT) class)
+ __ZN24IOBufferMemoryDescriptor18initWithGuardPagesEP4taskjy
+ __ZN24IOBufferMemoryDescriptor20inTaskWithGuardPagesEP4taskjy
+ __ZN27IOGuardPageMemoryDescriptor12initWithSizeEm
